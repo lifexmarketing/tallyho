@@ -41,7 +41,7 @@ final class Tallyho_Conversion {
 	/**
 	 * Build the payload shared by both delivery paths.
 	 *
-	 * @return array{source:string,site:string,form_id:string,entry_id:string,form_title:string,conversion_name:string,delivery:string}
+	 * @return array{source:string,site:string,form_id:string,entry_id:string,form_title:string,conversion_name:string,delivery:string,meta_handled_by:string}
 	 */
 	public static function payload( string $source, $form_id, $entry_id, string $form_title, string $conversion_name, string $delivery ): array {
 		$title = trim( (string) preg_replace( '/\s+/u', ' ', wp_strip_all_tags( $form_title ) ) );
@@ -59,7 +59,21 @@ final class Tallyho_Conversion {
 			'form_title'      => $title,
 			'conversion_name' => self::sanitize_event_name( $conversion_name ),
 			'delivery'        => in_array( $delivery, array( 'ajax', 'page', 'redirect' ), true ) ? $delivery : 'page',
+			'meta_handled_by' => self::meta_handled_by(),
 		);
+	}
+
+	/**
+	 * Which plugin, if any, already sends this site's form conversions to Meta.
+	 * When MetaTrac is active with a pixel configured, it owns Meta (Pixel and
+	 * CAPI, with its own per-form choices), so GTM's Meta tags should skip
+	 * Tallyho conversions; the "CE - tallyho_conversion (Meta)" trigger in the
+	 * GTM import does that. GA4 and Google Ads are unaffected.
+	 */
+	public static function meta_handled_by(): string {
+		$metatrac = class_exists( 'Metatrac_Settings' ) && method_exists( 'Metatrac_Settings', 'has_pixel_id' ) && Metatrac_Settings::has_pixel_id();
+		$handler  = (string) apply_filters( 'tallyho_meta_handled_by', $metatrac ? 'metatrac' : '' );
+		return substr( (string) preg_replace( '/[^a-z0-9_]/', '', strtolower( $handler ) ), 0, 20 );
 	}
 
 	/**
@@ -79,20 +93,22 @@ final class Tallyho_Conversion {
 	 */
 	public static function marker_html( array $p ): string {
 		return sprintf(
-			'<span class="tallyho-conversion" hidden aria-hidden="true" data-source="%s" data-site="%s" data-form-id="%s" data-entry-id="%s" data-form-title="%s" data-conversion-name="%s" data-delivery="%s"></span>',
+			'<span class="tallyho-conversion" hidden aria-hidden="true" data-source="%s" data-site="%s" data-form-id="%s" data-entry-id="%s" data-form-title="%s" data-conversion-name="%s" data-delivery="%s" data-meta-handled-by="%s"></span>',
 			esc_attr( $p['source'] ),
 			esc_attr( $p['site'] ),
 			esc_attr( $p['form_id'] ),
 			esc_attr( $p['entry_id'] ),
 			esc_attr( $p['form_title'] ),
 			esc_attr( $p['conversion_name'] ),
-			esc_attr( $p['delivery'] )
+			esc_attr( $p['delivery'] ),
+			esc_attr( $p['meta_handled_by'] ?? '' )
 		);
 	}
 
 	/**
-	 * Cookie value: v1|source|site|form_id|entry_id|conversion_name|form_title, each
-	 * part rawurlencoded so the value only contains cookie-safe characters.
+	 * Cookie value: v1|source|site|form_id|entry_id|conversion_name|form_title|meta_handled_by,
+	 * each part rawurlencoded so the value only contains cookie-safe characters.
+	 * meta_handled_by was appended in 1.1.0; readers ignore fields they don't know.
 	 */
 	public static function cookie_value( array $p ): string {
 		return implode(
@@ -105,6 +121,7 @@ final class Tallyho_Conversion {
 				rawurlencode( $p['entry_id'] ),
 				rawurlencode( $p['conversion_name'] ),
 				rawurlencode( $p['form_title'] ),
+				rawurlencode( $p['meta_handled_by'] ?? '' ),
 			)
 		);
 	}
@@ -133,10 +150,13 @@ final class Tallyho_Conversion {
 	}
 
 	/**
-	 * Whether the submitting visitor sent a privacy signal. The submission
-	 * request is never page-cached, so the server-side check is valid here.
+	 * Whether the submitting visitor sent Global Privacy Control (Sec-GPC: 1).
+	 * Do Not Track is deliberately not honored. Checked here rather than through
+	 * the shared LifeX isTrackingOptOut() helper, since another plugin's copy of
+	 * that helper may also check DNT. The submission request is never
+	 * page-cached, so the server-side check is valid here.
 	 */
 	public static function visitor_opted_out(): bool {
-		return function_exists( '\\LifeX\\Privacy\\isTrackingOptOut' ) && \LifeX\Privacy\isTrackingOptOut();
+		return isset( $_SERVER['HTTP_SEC_GPC'] ) && '1' === trim( (string) $_SERVER['HTTP_SEC_GPC'] );
 	}
 }

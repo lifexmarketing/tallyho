@@ -2,10 +2,10 @@
 /**
  * Plugin Name:       Tallyho Form Tracking
  * Plugin URI:        https://github.com/lifexmarketing/tallyho
- * Description:       Pushes one deduplicated dataLayer event per genuine Gravity Forms submission (spam excluded, privacy signals honored) for GTM to route to GA4, Google Ads and Meta.
- * Version:           1.0.0
+ * Description:       Pushes one deduplicated dataLayer event per genuine Gravity Forms submission for GTM to route to GA4, Google Ads and Meta, and captures ad click IDs (GCLID, fbclid) into Gravity Forms and HighLevel. Spam excluded, Global Privacy Control honored, cache-safe.
+ * Version:           1.1.0
  * Requires at least: 6.0
- * Requires PHP:      7.4
+ * Requires PHP:      8.1
  * Author:            LifeX Marketing
  * Author URI:        https://lifexmarketing.com
  * Copyright:         (C) 2026 LifeX Marketing
@@ -33,20 +33,21 @@ if ( defined( 'TALLYHO_VERSION' ) ) {
 	return;
 }
 
-define( 'TALLYHO_VERSION', '1.0.0' );
+define( 'TALLYHO_VERSION', '1.1.0' );
 define( 'TALLYHO_FILE', __FILE__ );
 define( 'TALLYHO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'TALLYHO_URL', plugin_dir_url( __FILE__ ) );
 define( 'TALLYHO_GITHUB_REPO', 'lifexmarketing/tallyho' );
 
-// Shared LifeX privacy-signal helper. Guarded with function_exists, so it is
-// safe alongside the standalone LifeX Tracking Opt-Out Helper plugin.
-require_once TALLYHO_DIR . 'includes/privacy/is-tracking-opt-out.php';
 require_once TALLYHO_DIR . 'includes/class-tallyho-conversion.php';
 require_once TALLYHO_DIR . 'includes/class-tallyho-gravity-forms.php';
 require_once TALLYHO_DIR . 'includes/class-tallyho-frontend.php';
+require_once TALLYHO_DIR . 'includes/class-tallyho-click-ids.php';
+require_once TALLYHO_DIR . 'includes/class-tallyho-admin.php';
 require_once TALLYHO_DIR . 'includes/class-tallyho-updater.php';
 
 Tallyho_Frontend::init();
 Tallyho_Gravity_Forms::init();
+Tallyho_Click_Ids::init();
+Tallyho_Admin::init();
 Tallyho_Updater::init( TALLYHO_FILE, TALLYHO_GITHUB_REPO, TALLYHO_VERSION );

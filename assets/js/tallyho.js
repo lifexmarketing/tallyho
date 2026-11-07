@@ -39,9 +39,12 @@
 		window.console.log.apply(window.console, args);
 	}
 
+	// Global Privacy Control only; Do Not Track is deliberately not honored.
+	// Read directly rather than through window.isTrackingOptOut, which another
+	// plugin may define to include DNT.
 	function optedOut() {
 		try {
-			return typeof window.isTrackingOptOut === 'function' && window.isTrackingOptOut() === true;
+			return window.navigator.globalPrivacyControl === true;
 		} catch (e) {
 			return false;
 		}
@@ -71,7 +74,7 @@
 		var eventId = prefix + '_' + (site ? site + '_' : '') + data.entry_id;
 
 		if (optedOut()) {
-			log('skipped: privacy signal (GPC/DNT)', eventId);
+			log('skipped: Global Privacy Control', eventId);
 			return false;
 		}
 		if (alreadySent(eventId)) {
@@ -88,7 +91,9 @@
 			conversion_name: data.conversion_name || '',
 			entry_id: data.entry_id,
 			event_id: eventId,
-			delivery: data.delivery || ''
+			delivery: data.delivery || '',
+			// 'metatrac' when MetaTrac sends this conversion to Meta itself; GTM Meta tags skip it.
+			meta_handled_by: /^[a-z0-9_]{1,20}$/.test(data.meta_handled_by || '') ? data.meta_handled_by : ''
 		};
 		window.dataLayer = window.dataLayer || [];
 		window.dataLayer.push(payload);
@@ -108,7 +113,8 @@
 				entry_id: el.getAttribute('data-entry-id'),
 				form_title: el.getAttribute('data-form-title'),
 				conversion_name: el.getAttribute('data-conversion-name'),
-				delivery: el.getAttribute('data-delivery')
+				delivery: el.getAttribute('data-delivery'),
+				meta_handled_by: el.getAttribute('data-meta-handled-by')
 			});
 		}
 	}
@@ -145,6 +151,7 @@
 			entry_id: dec(f[4]),
 			conversion_name: dec(f[5]),
 			form_title: dec(f[6]),
+			meta_handled_by: f.length > 7 ? dec(f[7]) : '',
 			delivery: 'redirect'
 		};
 	}
@@ -235,5 +242,9 @@
 	});
 
 	// Small surface for testing and other LifeX integrations (e.g. Replit success handlers).
-	window.tallyho = { push: push, scan: run, eventName: EVENT_NAME };
+	// Merged, since tallyho-click-ids.js adds its own entry.
+	window.tallyho = window.tallyho || {};
+	window.tallyho.push = push;
+	window.tallyho.scan = run;
+	window.tallyho.eventName = EVENT_NAME;
 })();

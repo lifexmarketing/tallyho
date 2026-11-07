@@ -186,7 +186,7 @@ final class Tallyho_Updater {
 	}
 
 	/**
-	 * Optional "Requires PHP: 7.4" style lines in the release notes.
+	 * Optional "Requires PHP: 8.1" style lines in the release notes.
 	 */
 	private static function notes_field( string $notes, string $label ): string {
 		return preg_match( '/^\s*' . preg_quote( $label, '/' ) . ':\s*([0-9.]+)\s*$/mi', $notes, $m ) ? $m[1] : '';

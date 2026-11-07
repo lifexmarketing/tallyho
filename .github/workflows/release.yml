@@ -37,7 +37,7 @@ jobs:
       - name: Set up PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
-          php-version: '7.4'
+          php-version: '8.1'
 
       - name: Lint PHP
         run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l
@@ -51,6 +51,7 @@ jobs:
         run: |
           npm install --no-save jsdom@24
           node tests/listener.test.mjs
+          node tests/click-ids.test.mjs
           php tests/plugin.test.php
 
       - name: Check version numbers match the tag

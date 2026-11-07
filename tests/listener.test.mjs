@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 const here = dirname(fileURLToPath(import.meta.url));
 const listener = readFileSync(join(here, '..', 'assets', 'js', 'tallyho.js'), 'utf8');
 
-// Same guarded helper the plugin prints in <head>.
+// Another plugin's copy of the shared helper that still honors DNT. Tallyho
+// must ignore it and read GPC itself.
 const helper = "(function(){if(typeof window.isTrackingOptOut==='function')return;window.isTrackingOptOut=function isTrackingOptOut(){try{if(navigator.globalPrivacyControl===true)return true;var d=[navigator.doNotTrack,window.doNotTrack,navigator.msDoNotTrack];for(var i=0;i<d.length;i++){if(d[i]==='1'||d[i]===1||d[i]==='yes')return true;}return false;}catch(e){return false;}};})();";
 
 const marker = (entry, extra = '') =>
@@ -66,8 +67,40 @@ test('non-AJAX: marker in page pushes once with full payload', async () => {
       entry_id: '1542',
       event_id: 'gf_1542',
       delivery: 'page',
+      meta_handled_by: '',
     }
   );
+});
+
+test('MetaTrac handoff is passed through from the marker', async () => {
+  const w = page({ body: marker(1601, ' data-meta-handled-by="metatrac"') });
+  await tick();
+  assert.equal(pushes(w)[0].meta_handled_by, 'metatrac');
+});
+
+test('invalid meta_handled_by is dropped', async () => {
+  const w = page({ body: marker(1602, ' data-meta-handled-by="<x>"') });
+  await tick();
+  assert.equal(pushes(w)[0].meta_handled_by, '');
+});
+
+test('redirect: 1.1.0 cookie carries meta_handled_by, 1.0.0 cookie still works', async () => {
+  const v11 = ['v1', 'gravityforms', 'ab12cd', '3', '780', '', 'Contact', 'metatrac'].join('|');
+  const w = page({ cookie: `tallyho_conv=${v11}; path=/` });
+  await tick();
+  assert.equal(pushes(w)[0].meta_handled_by, 'metatrac');
+  const v10 = ['v1', 'gravityforms', 'ab12cd', '3', '781', '', 'Contact'].join('|');
+  const w2 = page({ cookie: `tallyho_conv=${v10}; path=/` });
+  await tick();
+  assert.equal(pushes(w2)[0].meta_handled_by, '');
+});
+
+test('window.tallyho keeps entries added by other scripts', async () => {
+  const w = new JSDOM('<!doctype html><body></body>', { url: 'https://example.test/', runScripts: 'outside-only' }).window;
+  w.eval('window.tallyho = { clickIds: { populate: function(){} } };');
+  w.eval(listener);
+  assert.equal(typeof w.tallyho.clickIds.populate, 'function');
+  assert.equal(typeof w.tallyho.push, 'function');
 });
 
 test('rescanning the same marker does not push again', async () => {
@@ -90,10 +123,11 @@ test('Global Privacy Control suppresses the push', async () => {
   assert.equal(pushes(w).length, 0);
 });
 
-test('Do Not Track "1" suppresses the push', async () => {
+test('Do Not Track "1" is not honored, even when another helper checks it', async () => {
   const w = page({ body: marker(6), dnt: '1' });
   await tick();
-  assert.equal(pushes(w).length, 0);
+  assert.equal(w.isTrackingOptOut(), true, 'precondition: the other helper says opted out');
+  assert.equal(pushes(w).length, 1);
 });
 
 test('Do Not Track "0" does not suppress', async () => {

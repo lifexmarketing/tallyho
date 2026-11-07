@@ -1,6 +1,6 @@
 <?php
 /**
- * Front-end: prints the shared privacy helper (if nothing else has) and enqueues
+ * Front-end: prints the shared GPC helper (if nothing else has) and enqueues
  * the static listener. Nothing printed here is per-visitor, so it is cache-safe.
  *
  * @package Tallyho
@@ -21,15 +21,15 @@ final class Tallyho_Frontend {
 	}
 
 	/**
-	 * Same guarded client helper the LifeX Tracking Opt-Out Helper plugin prints.
-	 * If that plugin (or anything else) already defined window.isTrackingOptOut,
-	 * this does nothing.
+	 * Defines window.isTrackingOptOut for other tags on the page (GTM tags gated
+	 * on it), GPC only, matching Tallyho's policy. Guarded: if another plugin
+	 * already defined it, that copy wins. Tallyho's own scripts check
+	 * navigator.globalPrivacyControl directly, so they don't depend on which
+	 * copy is active.
 	 */
 	public static function print_privacy_helper(): void {
 		echo "<script>(function(){if(typeof window.isTrackingOptOut==='function')return;"
-			. "window.isTrackingOptOut=function isTrackingOptOut(){try{if(navigator.globalPrivacyControl===true)return true;"
-			. "var d=[navigator.doNotTrack,window.doNotTrack,navigator.msDoNotTrack];"
-			. "for(var i=0;i<d.length;i++){if(d[i]==='1'||d[i]===1||d[i]==='yes')return true;}return false;}"
+			. "window.isTrackingOptOut=function isTrackingOptOut(){try{return navigator.globalPrivacyControl===true;}"
 			. "catch(e){return false;}};})();</script>\n";
 	}
 
