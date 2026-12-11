@@ -77,6 +77,22 @@ final class Tallyho_Conversion {
 	}
 
 	/**
+	 * Whether MetaTrac's own settings send this form's conversions to Meta.
+	 * MetaTrac only sends a form when its Lead event is on and, in "selected
+	 * forms" mode, the form is on its list. Tallyho doesn't change anything
+	 * based on this; it only tells admins which forms to review in MetaTrac.
+	 * Null when MetaTrac isn't handling Meta or its settings can't be read.
+	 */
+	public static function metatrac_sends_form( $form_id ): ?bool {
+		if ( 'metatrac' !== self::meta_handled_by()
+			|| ! method_exists( 'Metatrac_Settings', 'is_event_enabled' )
+			|| ! method_exists( 'Metatrac_Settings', 'is_lead_form_tracked' ) ) {
+			return null;
+		}
+		return Metatrac_Settings::is_event_enabled( 'Lead' ) && Metatrac_Settings::is_lead_form_tracked( absint( $form_id ) );
+	}
+
+	/**
 	 * Short, stable key for this site, so event IDs stay unique when one Meta
 	 * pixel or GA4 property is shared across several sites. Derived from the
 	 * site's host name; filterable for sites that move between domains.

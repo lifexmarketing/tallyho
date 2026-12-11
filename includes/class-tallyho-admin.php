@@ -97,6 +97,8 @@ final class Tallyho_Admin {
 					</tr>
 				</table>
 
+				<?php self::render_meta_section(); ?>
+
 				<h2><?php esc_html_e( 'Privacy signals', 'tallyho' ); ?></h2>
 				<p><strong><?php esc_html_e( 'We do not respond to Do Not Track (DNT); we honor Global Privacy Control (GPC).', 'tallyho' ); ?></strong></p>
 				<p class="description"><?php esc_html_e( 'Always on. Visitors who send Global Privacy Control are not tracked: no conversion event is pushed, click IDs are not stored, click ID cookies already set are removed, click ID fields are submitted blank, and nothing is appended to HighLevel iframes. Their forms still submit normally.', 'tallyho' ); ?></p>
@@ -107,6 +109,37 @@ final class Tallyho_Admin {
 			<hr>
 			<h2><?php esc_html_e( 'Gravity Forms maintenance', 'tallyho' ); ?></h2>
 			<?php self::render_maintenance( $s ); ?>
+		</div>
+		<?php
+	}
+
+	/**
+	 * When MetaTrac handles Meta, Tallyho's GTM Meta tags stand down, so any
+	 * form MetaTrac isn't set to send never reaches Meta. Say so, and list
+	 * those forms, so the admin reviews MetaTrac's settings.
+	 */
+	private static function render_meta_section(): void {
+		if ( 'metatrac' !== Tallyho_Conversion::meta_handled_by() ) {
+			return;
+		}
+
+		$skipped = array();
+		if ( class_exists( 'GFAPI' ) ) {
+			foreach ( GFAPI::get_forms() as $form ) {
+				if ( false === Tallyho_Conversion::metatrac_sends_form( $form['id'] ?? 0 ) ) {
+					$skipped[] = sprintf( '%s (#%d)', (string) ( $form['title'] ?? '' ), (int) ( $form['id'] ?? 0 ) );
+				}
+			}
+		}
+		$url = add_query_arg( array( 'page' => 'metatrac-settings' ), admin_url( 'options-general.php' ) );
+		?>
+		<h2><?php esc_html_e( 'Meta', 'tallyho' ); ?></h2>
+		<div class="notice notice-<?php echo $skipped ? 'warning' : 'info'; ?> inline">
+			<p><?php esc_html_e( 'MetaTrac is active on this site, so Tallyho depends on it to send form conversions to Meta. GTM\'s Meta tags skip Tallyho conversions (the "CE - tallyho_conversion (Meta)" trigger), so a form MetaTrac isn\'t set to send will not reach Meta at all. GA4 and Google Ads are unaffected.', 'tallyho' ); ?></p>
+			<?php if ( $skipped ) : ?>
+				<p><strong><?php esc_html_e( 'MetaTrac is not currently sending these forms to Meta:', 'tallyho' ); ?></strong> <?php echo esc_html( implode( ', ', $skipped ) ); ?></p>
+			<?php endif; ?>
+			<p><a href="<?php echo esc_url( $url ); ?>"><?php esc_html_e( 'Review MetaTrac settings', 'tallyho' ); ?></a></p>
 		</div>
 		<?php
 	}

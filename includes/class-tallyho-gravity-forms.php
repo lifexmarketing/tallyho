@@ -197,7 +197,7 @@ final class Tallyho_Gravity_Forms {
 			return $fields;
 		}
 
-		$fields['tallyho_conversions'] = array(
+		$section = array(
 			'title'  => esc_html__( 'LifeX Conversion Tracking', 'tallyho' ),
 			'fields' => array(
 				array(
@@ -215,7 +215,31 @@ final class Tallyho_Gravity_Forms {
 			),
 		);
 
+		$meta_note = self::metatrac_note( (int) self::get( $form, 'id' ) );
+		if ( '' !== $meta_note ) {
+			$section['description'] = esc_html( $meta_note );
+		}
+
+		$fields['tallyho_conversions'] = $section;
 		return $fields;
+	}
+
+	/**
+	 * Explains, on a form's settings, that Meta conversions for this form are
+	 * up to MetaTrac. '' when MetaTrac isn't handling Meta on this site.
+	 */
+	public static function metatrac_note( int $form_id ): string {
+		$sends = Tallyho_Conversion::metatrac_sends_form( $form_id );
+		if ( null === $sends ) {
+			return '';
+		}
+		$note = __( 'Meta: MetaTrac sends this site\'s form conversions to Meta, so GTM\'s Meta tags skip Tallyho conversions. GA4 and Google Ads are unaffected.', 'tallyho' );
+		if ( ! $sends ) {
+			$note .= ' ' . __( 'MetaTrac is not currently set to send this form, so it will not reach Meta at all. Review Settings → MetaTrac if it should.', 'tallyho' );
+		} else {
+			$note .= ' ' . __( 'Manage which forms reach Meta, and as which event, in Settings → MetaTrac.', 'tallyho' );
+		}
+		return $note;
 	}
 
 	/**

@@ -66,6 +66,8 @@ Recommended: use **AJAX** with a **Text** confirmation where the client doesn't 
 
 **MetaTrac sites.** When MetaTrac is active with a pixel ID, it owns Meta: its Pixel and CAPI `Lead` (or Subscribe/Contact) events, with its own per-form choices. Tallyho then sets `meta_handled_by: 'metatrac'` so GTM's Meta tags skip the conversion and Meta doesn't count it twice. GA4 and Google Ads tags are unaffected.
 
+That makes Tallyho depend on MetaTrac for Meta: a form MetaTrac isn't set to send (its Lead event is off, or the form isn't in its selected forms) won't reach Meta at all. Tallyho flags this for admins. **Settings → Tallyho** shows a Meta section listing any forms MetaTrac isn't sending, with a link to MetaTrac's settings, and each form's **LifeX Conversion Tracking** section says whether MetaTrac sends that form. Review MetaTrac's form settings whenever you add a form.
+
 The site key (`3f9a1c` above) comes from the site's host name. If a site moves domains and you need IDs to stay stable, set it with:
 
 ```php
@@ -92,7 +94,7 @@ No form field values or personal data are pushed.
 
 ## Testing a site
 
-Add `?tallyho_debug=1` to any URL once. The browser console then logs every push and every skip with its reason (`privacy signal`, `already sent`, and so on). `?tallyho_debug=0` turns it off. Debug state is stored in the browser only, so it is cache-safe.
+Add `?tallyho_debug=1` to any URL once. The browser console then logs every push and every skip with its reason (`Global Privacy Control`, `already sent`, and so on). `?tallyho_debug=0` turns it off. Debug state is stored in the browser only, so it is cache-safe.
 
 1. **Genuine lead:** submit a test entry. Confirm one `tallyho_conversion` in GTM Preview and the GA4/Meta/Ads tags fire once.
 2. **Refresh / back button:** reload the confirmation or go back to it. No second push.

@@ -22,6 +22,7 @@ function plugin_basename( $f ) { return 'tallyho/tallyho.php'; }
 function esc_attr( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES, 'UTF-8' ); }
 function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES, 'UTF-8' ); }
 function esc_html__( $s, $d = '' ) { return esc_html( $s ); }
+function __( $s, $d = '' ) { return $s; }
 function wp_strip_all_tags( $s ) { return trim( strip_tags( (string) $s ) ); }
 function absint( $n ) { return abs( (int) $n ); }
 function is_ssl() { return true; }
@@ -154,12 +155,31 @@ check( 'meta: empty without MetaTrac', '' === $p['meta_handled_by'] );
 check( 'meta: marker carries empty attribute', false !== strpos( submit( 'Thanks', $form, $entry, true ), 'data-meta-handled-by=""' ) );
 
 class Metatrac_Settings {
-	public static $pixel = '';
+	public static $pixel  = '';
+	public static $events = array( 'Lead' );
+	public static $forms  = null; // null = all forms; array = selected form IDs.
 	public static function has_pixel_id() { return '' !== self::$pixel; }
+	public static function is_event_enabled( $e ) { return in_array( $e, self::$events, true ); }
+	public static function is_lead_form_tracked( $id ) { return null === self::$forms || in_array( (int) $id, self::$forms, true ); }
 }
 check( 'meta: MetaTrac without a pixel does not take over', '' === Tallyho_Conversion::meta_handled_by() );
+check( 'meta note: none when MetaTrac has no pixel', '' === Tallyho_Gravity_Forms::metatrac_note( 3 ) && null === Tallyho_Conversion::metatrac_sends_form( 3 ) );
+check( 'meta note: form settings have no description without MetaTrac', ! isset( Tallyho_Gravity_Forms::form_settings_fields( array(), $form )['tallyho_conversions']['description'] ) );
 Metatrac_Settings::$pixel = '123';
 check( 'meta: MetaTrac with a pixel takes over', 'metatrac' === Tallyho_Conversion::meta_handled_by() );
+
+// Alerts only: what MetaTrac does with a form never changes the push.
+check( 'meta note: MetaTrac sends every form by default', true === Tallyho_Conversion::metatrac_sends_form( 3 ) );
+$note = Tallyho_Gravity_Forms::metatrac_note( 3 );
+check( 'meta note: explains the dependency when the form is sent', false !== strpos( $note, 'MetaTrac sends' ) && false === strpos( $note, 'will not reach Meta' ) );
+check( 'meta note: shown in form settings', false !== strpos( Tallyho_Gravity_Forms::form_settings_fields( array(), $form )['tallyho_conversions']['description'] ?? '', 'MetaTrac' ) );
+Metatrac_Settings::$forms = array( 99 );
+check( 'meta note: form left out of selected forms is flagged', false === Tallyho_Conversion::metatrac_sends_form( 3 ) && false !== strpos( Tallyho_Gravity_Forms::metatrac_note( 3 ), 'will not reach Meta' ) );
+check( 'meta note: push still names MetaTrac for a form it skips', false !== strpos( submit( 'Thanks', $form, $entry, true ), 'data-meta-handled-by="metatrac"' ) );
+Metatrac_Settings::$forms  = null;
+Metatrac_Settings::$events = array();
+check( 'meta note: Lead turned off in MetaTrac is flagged', false === Tallyho_Conversion::metatrac_sends_form( 3 ) );
+Metatrac_Settings::$events = array( 'Lead' );
 check( 'meta: marker names MetaTrac', false !== strpos( submit( 'Thanks', $form, $entry, true ), 'data-meta-handled-by="metatrac"' ) );
 $pm = Tallyho_Conversion::payload( 'gravityforms', 3, 777, 'T', '', 'redirect' );
 check( 'meta: cookie ends with handler', '|metatrac' === substr( Tallyho_Conversion::cookie_value( $pm ), -9 ) );
