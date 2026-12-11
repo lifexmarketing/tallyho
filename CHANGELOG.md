@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.2.0] - 2026-12-11
+
+- Settings → Tallyho can download a site-specific GTM import file, from a section at the top of the page. It adds one trigger per tracked form (matched on form ID) and fills in the form ID lookup with each tracked form's Conversion name, or a name made from its title. Title-based names and trigger labels are saved on a form's first download, so renaming a form never changes its GA4 event name or trigger. Forms with tracking turned off are left out. No tags are created. Import it with Merge → Overwrite conflicting to update the same items after forms change.
+- The GTM template (`gtm/tallyho-gtm-import.json`) now ships in the plugin zip, since the site-specific file is built from it.
+
 ## [1.1.0] - 2026-12-10
 
 - Trace IDs is now part of Tallyho. Click ID capture (GCLID, fbclid) into Gravity Forms hidden fields and HighLevel iframes, with the same settings, cookies and field names, under Settings → Tallyho. While the Trace IDs plugin is still active, Tallyho leaves click IDs to it and shows a notice to remove it.

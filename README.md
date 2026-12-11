@@ -78,6 +78,24 @@ No form field values or personal data are pushed.
 
 ## GTM setup
 
+### Site-specific import file (recommended)
+
+**Settings → Tallyho → GTM import file** downloads a container file built from the site's own forms. Generate it on the live site, since form IDs can differ on staging. It contains:
+
+- Everything in the generic template below (shared triggers and variables).
+- **One trigger per tracked form**, such as `CE - tallyho_conversion - #3 Request an Estimate`, matched on the form's ID. Attach these to tags that should fire for specific forms, for example a Google Ads conversion only for the estimate form. Forms with tracking turned off get no trigger.
+- **LKP - form_id to conversion event** filled in for every tracked form: its Conversion name if set, otherwise a name made from its title (`contact_us`), or `form_<id>` if the title has no usable letters.
+
+It creates no tags. The section sits at the top of the settings page and previews each trigger and event name before you download.
+
+**Renaming a form changes nothing in GTM.** A form's title-based event name and its trigger label are saved the first time it's included in a download, and every later download reuses them. A client can rename a form without breaking GA4 reporting or the tags attached to its trigger; the trigger's notes show the form's current title. To change a form's event name on purpose, set its **Conversion name** in Form Settings. That name is also what the push carries, so it always wins.
+
+Import it with **Admin → Import Container**, then **Merge → Overwrite conflicting tags, triggers, and variables**. Item names are stable, so importing a fresh file after forms change updates the same items instead of adding copies. Overwrite replaces these items with the file's versions, including any edits you made to them in GTM, and leaves your other tags, triggers and variables alone.
+
+Then continue from step 3 below.
+
+### Generic import file
+
 1. **Admin → Import Container**, choose `gtm/tallyho-gtm-import.json`, pick a new or existing workspace, and choose **Merge → Rename conflicting tags, triggers, and variables**.
 2. That adds:
    - Trigger **CE - tallyho_conversion**

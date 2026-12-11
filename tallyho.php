@@ -3,7 +3,7 @@
  * Plugin Name:       Tallyho Form Tracking
  * Plugin URI:        https://github.com/lifexmarketing/tallyho
  * Description:       Pushes one deduplicated dataLayer event per genuine Gravity Forms submission for GTM to route to GA4, Google Ads and Meta, and captures ad click IDs (GCLID, fbclid) into Gravity Forms and HighLevel. Spam excluded, Global Privacy Control honored, cache-safe.
- * Version:           1.1.0
+ * Version:           1.2.0
  * Requires at least: 6.0
  * Requires PHP:      8.1
  * Author:            LifeX Marketing
@@ -33,7 +33,7 @@ if ( defined( 'TALLYHO_VERSION' ) ) {
 	return;
 }
 
-define( 'TALLYHO_VERSION', '1.1.0' );
+define( 'TALLYHO_VERSION', '1.2.0' );
 define( 'TALLYHO_FILE', __FILE__ );
 define( 'TALLYHO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'TALLYHO_URL', plugin_dir_url( __FILE__ ) );
@@ -43,6 +43,7 @@ require_once TALLYHO_DIR . 'includes/class-tallyho-conversion.php';
 require_once TALLYHO_DIR . 'includes/class-tallyho-gravity-forms.php';
 require_once TALLYHO_DIR . 'includes/class-tallyho-frontend.php';
 require_once TALLYHO_DIR . 'includes/class-tallyho-click-ids.php';
+require_once TALLYHO_DIR . 'includes/class-tallyho-gtm-export.php';
 require_once TALLYHO_DIR . 'includes/class-tallyho-admin.php';
 require_once TALLYHO_DIR . 'includes/class-tallyho-updater.php';
 

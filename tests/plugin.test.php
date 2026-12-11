@@ -36,12 +36,15 @@ function wp_remote_retrieve_response_code( $r ) { return $r['response']['code'] 
 function wp_remote_retrieve_body( $r ) { return $r['body'] ?? ''; }
 function is_wp_error( $x ) { return $x instanceof WP_Error; }
 function get_option( $k, $d = false ) { return $GLOBALS['tallyho_test']['options'][ $k ] ?? $d; }
+function update_option( $k, $v, $autoload = null ) { $GLOBALS['tallyho_test']['options'][ $k ] = $v; $GLOBALS['tallyho_test']['option_writes'] = ( $GLOBALS['tallyho_test']['option_writes'] ?? 0 ) + 1; return true; }
 function wp_parse_args( $a, $d = array() ) { return array_merge( $d, (array) $a ); }
 function sanitize_key( $k ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $k ) ); }
 function sanitize_text_field( $s ) { return trim( strip_tags( (string) $s ) ); }
 function wp_unslash( $s ) { return is_string( $s ) ? stripslashes( $s ) : $s; }
 class WP_Error {}
 class GFAPI {
+	public static $forms = array();
+	public static function get_forms() { return self::$forms; }
 	public static function get_entry( $id ) { return $GLOBALS['tallyho_test']['entries'][ $id ] ?? new WP_Error(); }
 }
 
@@ -338,6 +341,85 @@ $info = Tallyho_Updater::plugin_info( false, 'plugin_information', (object) arra
 check( 'updater: details modal has changelog', is_object( $info ) && false !== strpos( $info->sections['changelog'], 'Fixed a thing' ) );
 check( 'updater: details modal hides requirement lines', is_object( $info ) && false === strpos( $info->sections['changelog'], 'Requires PHP' ) );
 check( 'updater: details ignores other slugs', false === Tallyho_Updater::plugin_info( false, 'plugin_information', (object) array( 'slug' => 'other' ) ) );
+
+// ---- GTM import file ------------------------------------------------------------
+GFAPI::$forms = array(
+	array( 'id' => 7, 'title' => "  Contact\n Us ", 'tallyhoConversionName' => '' ),
+	array( 'id' => 3, 'title' => 'Request an <b>Estimate</b>', 'tallyhoConversionName' => 'Estimate Form' ),
+	array( 'id' => 9, 'title' => 'Careers', 'tallyhoEnabled' => '0' ),
+	array( 'id' => 12, 'title' => '2025 Promo' ),
+	array( 'id' => 14, 'title' => 'Google Review Request' ),
+);
+$tpl = Tallyho_Gtm_Export::template();
+check( 'gtm: template ships with the plugin and loads', is_array( $tpl ) && 2 === count( $tpl['containerVersion']['trigger'] ) );
+
+$sf = Tallyho_Gtm_Export::site_forms();
+check( 'gtm: forms sorted by ID', array( 3, 7, 9, 12, 14 ) === array_column( $sf, 'id' ) );
+check( 'gtm: titles cleaned', 'Request an Estimate' === $sf[0]['title'] && 'Contact Us' === $sf[1]['title'] );
+check( 'gtm: tracking toggle read', false === $sf[2]['enabled'] && true === $sf[1]['enabled'] );
+
+check( 'gtm: event name prefers the Conversion name', 'estimate_form' === Tallyho_Gtm_Export::event_name( $sf[0] ) );
+check( 'gtm: event name falls back to the title', 'contact_us' === Tallyho_Gtm_Export::event_name( $sf[1] ) );
+check( 'gtm: event name falls back to form_<id>', 'form_12' === Tallyho_Gtm_Export::event_name( $sf[3] ) );
+check( 'gtm: reserved GA4 prefix avoided', 'form_google_review_request' === Tallyho_Gtm_Export::event_name( $sf[4] ) );
+
+$out = Tallyho_Gtm_Export::build( $tpl, $sf, 'example.test', '2026-12-11 10:00:00' );
+$cv  = $out['containerVersion'];
+$per = array_values( array_filter( $cv['trigger'], static fn( $t ) => 0 === strpos( $t['name'], Tallyho_Gtm_Export::TRIGGER_PREFIX ) ) );
+check( 'gtm: shared triggers kept', 2 === count( array_intersect( array( 'CE - tallyho_conversion', 'CE - tallyho_conversion (Meta)' ), array_column( $cv['trigger'], 'name' ) ) ) );
+check( 'gtm: one trigger per tracked form, none for forms turned off', array( 'CE - tallyho_conversion - #3 Request an Estimate', 'CE - tallyho_conversion - #7 Contact Us', 'CE - tallyho_conversion - #12 2025 Promo', 'CE - tallyho_conversion - #14 Google Review Request' ) === array_column( $per, 'name' ) );
+check( 'gtm: trigger matches the event', 'tallyho_conversion' === $per[0]['customEventFilter'][0]['parameter'][1]['value'] && 'CUSTOM_EVENT' === $per[0]['type'] );
+check( 'gtm: trigger filters on form_id', '{{DLV - form_id}}' === $per[0]['filter'][0]['parameter'][0]['value'] && '3' === $per[0]['filter'][0]['parameter'][1]['value'] && 'EQUALS' === $per[0]['filter'][0]['type'] );
+$tids = array_column( $cv['trigger'], 'triggerId' );
+check( 'gtm: trigger IDs unique', count( $tids ) === count( array_unique( $tids ) ) );
+check( 'gtm: variables unchanged in number', count( $tpl['containerVersion']['variable'] ) === count( $cv['variable'] ) );
+
+$lkp  = array_values( array_filter( $cv['variable'], static fn( $v ) => 'LKP - form_id to conversion event' === $v['name'] ) )[0];
+$map  = array_values( array_filter( $lkp['parameter'], static fn( $p ) => 'map' === $p['key'] ) )[0]['list'];
+$rows = array();
+foreach ( $map as $row ) {
+	$rows[ $row['map'][0]['value'] ] = $row['map'][1]['value'];
+}
+check( 'gtm: lookup filled with tracked forms only', array( '3' => 'estimate_form', '7' => 'contact_us', '12' => 'form_12', '14' => 'form_google_review_request' ) === $rows );
+check( 'gtm: example lookup row removed', ! isset( $rows['999999'] ) );
+check( 'gtm: lookup default kept', in_array( 'tallyho_form_submit', array_column( $lkp['parameter'], 'value' ), true ) );
+check( 'gtm: container named for the site', 'Tallyho Form Tracking example.test' === $cv['container']['name'] && '2026-12-11 10:00:00' === $out['exportTime'] );
+check( 'gtm: template not modified', 2 === count( $tpl['containerVersion']['trigger'] ) );
+check( 'gtm: output is valid JSON', is_array( json_decode( json_encode( $out ), true ) ) );
+
+$none = Tallyho_Gtm_Export::build( $tpl, array(), 'example.test', '2026-12-11 10:00:00' );
+check( 'gtm: no tracked forms gives shared items and an empty lookup', 2 === count( $none['containerVersion']['trigger'] ) );
+check( 'gtm: file name', 'tallyho-gtm-www-example-com-2026-12-11.json' === Tallyho_Gtm_Export::filename( 'www.Example.com', '2026-12-11' ) );
+
+// Names are saved on first download, so renaming a form never changes them.
+check( 'gtm save: nothing saved before a download', array() === Tallyho_Gtm_Export::saved() && '' === $sf[1]['saved_event'] );
+$saved = Tallyho_Gtm_Export::remember( $sf );
+check( 'gtm save: tracked forms saved on download', array( 3, 7, 12, 14 ) === array_keys( $saved ) );
+check( 'gtm save: forms with tracking off not saved', ! isset( $saved[9] ) );
+check( 'gtm save: saved name comes from the title', 'contact_us' === $saved[7]['event'] && 'Contact Us' === $saved[7]['label'] );
+
+GFAPI::$forms[0]['title'] = 'Get in Touch';
+GFAPI::$forms[1]['title'] = 'Free Quote';
+$writes = $GLOBALS['tallyho_test']['option_writes'];
+$sf2    = Tallyho_Gtm_Export::site_forms();
+Tallyho_Gtm_Export::remember( $sf2 );
+check( 'gtm save: second download writes nothing when no forms are new', $writes === $GLOBALS['tallyho_test']['option_writes'] );
+check( 'gtm save: renamed form keeps its event name', 'contact_us' === Tallyho_Gtm_Export::event_name( $sf2[1] ) );
+check( 'gtm save: renamed form keeps its trigger name', 'CE - tallyho_conversion - #7 Contact Us' === Tallyho_Gtm_Export::trigger_name( $sf2[1] ) );
+$out2  = Tallyho_Gtm_Export::build( $tpl, Tallyho_Gtm_Export::with_saved( $sf2, Tallyho_Gtm_Export::saved() ), 'example.test', '2026-12-11 11:00:00' );
+$names = array_column( $out2['containerVersion']['trigger'], 'name' );
+check( 'gtm save: re-export after a rename has the same trigger names', array_column( $per, 'name' ) === array_values( array_filter( $names, static fn( $n ) => 0 === strpos( $n, Tallyho_Gtm_Export::TRIGGER_PREFIX ) ) ) );
+$t7 = array_values( array_filter( $out2['containerVersion']['trigger'], static fn( $t ) => false !== strpos( $t['name'], '#7 ' ) ) )[0];
+check( 'gtm save: trigger notes show the current title', false !== strpos( $t7['notes'], 'currently titled "Get in Touch"' ) );
+check( 'gtm save: Conversion name still wins, as a deliberate change', 'estimate_form' === Tallyho_Gtm_Export::event_name( $sf2[0] ) );
+
+GFAPI::$forms[] = array( 'id' => 20, 'title' => 'New Form' );
+$sf3 = Tallyho_Gtm_Export::site_forms();
+check( 'gtm save: new form previews its title name before download', 'new_form' === Tallyho_Gtm_Export::event_name( end( $sf3 ) ) && '' === end( $sf3 )['saved_event'] );
+$saved3 = Tallyho_Gtm_Export::remember( $sf3 );
+check( 'gtm save: new form saved, existing ones untouched', 'new_form' === $saved3[20]['event'] && 'contact_us' === $saved3[7]['event'] );
+$GLOBALS['tallyho_test']['options']['tallyho_gtm_forms'] = array( 5 => array( 'event' => 'Bad Name!', 'label' => '<b>x</b>' ), 'x' => 'junk', 6 => array( 'event' => '' ) );
+check( 'gtm save: stored values sanitized, junk ignored', array( 5 => array( 'event' => 'bad_name', 'label' => 'x' ) ) === Tallyho_Gtm_Export::saved() );
 
 echo $failed ? "$failed failed\n" : "all $count passed\n";
 exit( $failed ? 1 : 0 );
