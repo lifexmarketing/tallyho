@@ -23,7 +23,6 @@ final class Tallyho_Admin {
 		add_filter( 'plugin_action_links_' . plugin_basename( TALLYHO_FILE ), array( __CLASS__, 'action_links' ) );
 		add_action( 'admin_post_tallyho_add_click_id_fields', array( __CLASS__, 'handle_add_fields' ) );
 		add_action( 'admin_post_tallyho_convert_handl_fields', array( __CLASS__, 'handle_convert_handl' ) );
-		add_action( 'admin_post_tallyho_gtm_export', array( __CLASS__, 'handle_gtm_export' ) );
 	}
 
 	public static function menu(): void {
@@ -32,6 +31,7 @@ final class Tallyho_Admin {
 
 	public static function register_settings(): void {
 		register_setting( self::GROUP, Tallyho_Click_Ids::OPTION, array( 'sanitize_callback' => array( 'Tallyho_Click_Ids', 'sanitize' ) ) );
+		register_setting( self::GROUP, Tallyho_HighLevel::OPTION, array( 'sanitize_callback' => array( 'Tallyho_HighLevel', 'sanitize' ) ) );
 	}
 
 	public static function action_links( $links ) {
@@ -50,6 +50,7 @@ final class Tallyho_Admin {
 		}
 		$s      = Tallyho_Click_Ids::settings();
 		$name   = Tallyho_Click_Ids::OPTION;
+		$hl     = Tallyho_HighLevel::settings();
 		$labels = array(
 			'gclid'  => __( 'GCLID (Google Ads)', 'tallyho' ),
 			'fbclid' => __( 'fbclid (Facebook / Meta)', 'tallyho' ),
@@ -58,10 +59,6 @@ final class Tallyho_Admin {
 		<div class="wrap">
 			<h1><?php esc_html_e( 'Tallyho', 'tallyho' ); ?></h1>
 			<?php self::render_notice(); ?>
-
-			<h2><?php esc_html_e( 'GTM import file', 'tallyho' ); ?></h2>
-			<?php self::render_gtm_export(); ?>
-			<hr>
 
 			<?php if ( Tallyho_Click_Ids::trace_ids_plugin_active() ) : ?>
 				<div class="notice notice-warning inline"><p><?php esc_html_e( 'The Trace IDs plugin is still active, so it is handling click IDs with these same settings. Deactivate and delete it to let Tallyho take over.', 'tallyho' ); ?></p></div>
@@ -92,12 +89,27 @@ final class Tallyho_Admin {
 				<?php endforeach; ?>
 
 				<h2><?php esc_html_e( 'HighLevel iframes', 'tallyho' ); ?></h2>
+				<p class="description"><?php esc_html_e( 'Works on HighLevel\'s own domains and on white-label domains.', 'tallyho' ); ?></p>
 				<table class="form-table" role="presentation">
 					<tr>
-						<th scope="row"><?php esc_html_e( 'Enable', 'tallyho' ); ?></th>
+						<th scope="row"><?php esc_html_e( 'Form conversions', 'tallyho' ); ?></th>
+						<td>
+							<label><input type="checkbox" name="<?php echo esc_attr( Tallyho_HighLevel::OPTION . '[enabled]' ); ?>" value="1" <?php checked( 1, $hl['enabled'] ); ?>> <?php esc_html_e( 'Push a conversion event when an embedded HighLevel form is submitted', 'tallyho' ); ?></label>
+							<p class="description"><?php esc_html_e( 'Covers every HighLevel form embedded as an iframe on this site. Calendars, surveys and forms that post to a HighLevel webhook are not included. Before turning this on, pause any GTM trigger that already counts these forms, such as a confirmation page view, or they will count twice.', 'tallyho' ); ?></p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><label for="tallyho-hl-forms"><?php esc_html_e( 'Event names', 'tallyho' ); ?></label></th>
+						<td>
+							<textarea id="tallyho-hl-forms" name="<?php echo esc_attr( Tallyho_HighLevel::OPTION . '[forms]' ); ?>" rows="4" class="large-text code" placeholder="Foz1EPMKxYgDRh3Ulcc9 newsletter_signup"><?php echo esc_textarea( Tallyho_HighLevel::forms_text( $hl['forms'] ) ); ?></textarea>
+							<p class="description"><?php esc_html_e( 'Optional, one form per line: the form ID or link from the embed code, a space, then the GA4 event name. Forms not listed are still tracked, under the neutral tallyho_form_submit name.', 'tallyho' ); ?></p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Click IDs', 'tallyho' ); ?></th>
 						<td>
 							<label><input type="checkbox" name="<?php echo esc_attr( "{$name}[highlevel][enabled]" ); ?>" value="1" <?php checked( 1, (int) $s['highlevel']['enabled'] ); ?>> <?php esc_html_e( 'Active', 'tallyho' ); ?></label>
-							<p class="description"><?php esc_html_e( 'Appends stored click IDs to gohighlevel.com, leadconnectorhq.com and msgsndr.com iframe URLs, including lazy-loaded ones.', 'tallyho' ); ?></p>
+							<p class="description"><?php esc_html_e( 'Appends stored click IDs to HighLevel iframe URLs, including lazy-loaded ones.', 'tallyho' ); ?></p>
 						</td>
 					</tr>
 				</table>
@@ -144,95 +156,12 @@ final class Tallyho_Admin {
 			<?php if ( $skipped ) : ?>
 				<p><strong><?php esc_html_e( 'MetaTrac is not currently sending these forms to Meta:', 'tallyho' ); ?></strong> <?php echo esc_html( implode( ', ', $skipped ) ); ?></p>
 			<?php endif; ?>
+			<?php if ( Tallyho_HighLevel::enabled() ) : ?>
+				<p><?php esc_html_e( 'HighLevel forms are different: MetaTrac doesn\'t send them, so GTM\'s Meta tags do fire for them.', 'tallyho' ); ?></p>
+			<?php endif; ?>
 			<p><a href="<?php echo esc_url( $url ); ?>"><?php esc_html_e( 'Review MetaTrac settings', 'tallyho' ); ?></a></p>
 		</div>
 		<?php
-	}
-
-	/**
-	 * Lists what the site-specific GTM import will contain, with a download button.
-	 */
-	private static function render_gtm_export(): void {
-		if ( ! class_exists( 'GFAPI' ) ) {
-			echo '<p>' . esc_html__( 'Gravity Forms is not active.', 'tallyho' ) . '</p>';
-			return;
-		}
-		if ( null === Tallyho_Gtm_Export::template() ) {
-			echo '<div class="notice notice-error inline"><p>' . esc_html__( 'The GTM template file is missing from the plugin folder. Reinstall Tallyho from the latest release zip.', 'tallyho' ) . '</p></div>';
-			return;
-		}
-
-		$forms   = Tallyho_Gtm_Export::site_forms();
-		$tracked = array_filter( $forms, static fn( $f ) => $f['enabled'] );
-		$off     = array_filter( $forms, static fn( $f ) => ! $f['enabled'] );
-		?>
-		<p class="description"><?php esc_html_e( 'Downloads a GTM container file built from this site\'s forms: the Tallyho triggers and variables, one trigger per tracked form (matched on its form ID), and the form ID lookup filled in. It creates no tags; attach the per-form triggers to your own tags. Generate it on the live site, since form IDs can differ on staging. Event names and trigger names are saved the first time a form is included, so renaming a form later never changes them. To change a form\'s event name on purpose, set its Conversion name in Form Settings.', 'tallyho' ); ?></p>
-
-		<?php if ( $tracked ) : ?>
-			<table class="widefat striped" style="max-width:48em;margin:1em 0;">
-				<thead><tr>
-					<th><?php esc_html_e( 'Form', 'tallyho' ); ?></th>
-					<th><?php esc_html_e( 'Trigger', 'tallyho' ); ?></th>
-					<th><?php esc_html_e( 'Lookup event name', 'tallyho' ); ?></th>
-				</tr></thead>
-				<tbody>
-				<?php foreach ( $tracked as $form ) : ?>
-					<tr>
-						<td><?php echo esc_html( sprintf( '%s (#%d)', $form['title'], $form['id'] ) ); ?></td>
-						<td><code><?php echo esc_html( Tallyho_Gtm_Export::trigger_name( $form ) ); ?></code></td>
-						<td>
-							<code><?php echo esc_html( Tallyho_Gtm_Export::event_name( $form ) ); ?></code><br>
-							<span class="description">
-							<?php
-							if ( '' !== $form['conversion_name'] ) {
-								esc_html_e( 'The form\'s Conversion name.', 'tallyho' );
-							} elseif ( '' !== $form['saved_event'] ) {
-								esc_html_e( 'Saved. Stays the same if the form is renamed.', 'tallyho' );
-							} else {
-								esc_html_e( 'From the title. Saved when you download, then stays the same if the form is renamed.', 'tallyho' );
-							}
-							?>
-							</span>
-						</td>
-					</tr>
-				<?php endforeach; ?>
-				</tbody>
-			</table>
-		<?php else : ?>
-			<p><?php esc_html_e( 'No forms have conversion tracking turned on, so the file will hold only the shared triggers and variables.', 'tallyho' ); ?></p>
-		<?php endif; ?>
-
-		<?php if ( $off ) : ?>
-			<p class="description">
-				<?php
-				/* translators: %s: list of forms */
-				echo esc_html( sprintf( __( 'Left out because tracking is off: %s', 'tallyho' ), implode( ', ', array_map( static fn( $f ) => sprintf( '%s (#%d)', $f['title'], $f['id'] ), $off ) ) ) );
-				?>
-			</p>
-		<?php endif; ?>
-
-		<p class="description"><?php esc_html_e( 'In GTM: Admin → Import Container, choose the file, then Merge → Overwrite conflicting tags, triggers, and variables. Overwrite replaces these items with the new file\'s versions (including edits you made to them in GTM) and leaves everything else alone. Download a fresh file whenever forms are added or removed.', 'tallyho' ); ?></p>
-		<?php
-		self::action_form( 'tallyho_gtm_export', __( 'Download GTM import file', 'tallyho' ) );
-	}
-
-	public static function handle_gtm_export(): void {
-		self::guard();
-		$template = Tallyho_Gtm_Export::template();
-		if ( null === $template ) {
-			wp_die( esc_html__( 'The GTM template file is missing from the plugin folder.', 'tallyho' ), 500 );
-		}
-
-		$host  = (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST );
-		$forms = Tallyho_Gtm_Export::site_forms();
-		$forms = Tallyho_Gtm_Export::with_saved( $forms, Tallyho_Gtm_Export::remember( $forms ) );
-		$data  = Tallyho_Gtm_Export::build( $template, $forms, $host, gmdate( 'Y-m-d H:i:s' ) );
-
-		nocache_headers();
-		header( 'Content-Type: application/json; charset=utf-8' );
-		header( 'Content-Disposition: attachment; filename="' . Tallyho_Gtm_Export::filename( $host, gmdate( 'Y-m-d' ) ) . '"' );
-		echo wp_json_encode( $data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON download.
-		exit;
 	}
 
 	private static function render_maintenance( array $s ): void {

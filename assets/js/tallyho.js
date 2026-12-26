@@ -6,6 +6,7 @@
  *   - AJAX on-page confirmation: marker arrives with gform_confirmation_loaded
  *   - Non-AJAX on-page confirmation: marker is in the page that loads after the POST
  *   - Redirect confirmation: short-lived tallyho_conv cookie read on the next page
+ * HighLevel iframe forms come in through push() from tallyho-highlevel.js.
  *
  * Debug: add ?tallyho_debug=1 to any URL (persists in localStorage), ?tallyho_debug=0 to stop.
  */
@@ -15,6 +16,7 @@
 	var EVENT_NAME = 'tallyho_conversion';
 	var COOKIE_NAME = 'tallyho_conv';
 	var GUARD_PREFIX = 'tallyho_sent_';
+	var PREFIXES = { gravityforms: 'gf', highlevel: 'hl' };
 	var memoryGuard = {};
 
 	function debugEnabled() {
@@ -61,14 +63,20 @@
 		try { window.sessionStorage.setItem(GUARD_PREFIX + eventId, '1'); } catch (e) { /* memory guard still applies */ }
 	}
 
+	// Entry IDs are numeric. HighLevel sends none, so its script makes one up.
+	function validEntryId(id, source) {
+		if (!id || id === '0') { return false; }
+		return /^\d+$/.test(id) || (source === 'highlevel' && /^[a-z0-9]{8,40}$/.test(id));
+	}
+
 	function push(data) {
-		if (!data || !data.entry_id || !/^\d+$/.test(data.entry_id) || data.entry_id === '0') {
+		if (!data || !validEntryId(data.entry_id, data.source)) {
 			log('skipped: invalid payload', data);
 			return false;
 		}
 
 		var source = data.source || 'gravityforms';
-		var prefix = source === 'gravityforms' ? 'gf' : source;
+		var prefix = PREFIXES.hasOwnProperty(source) ? PREFIXES[source] : source;
 		// Site key keeps IDs unique when one Meta pixel or GA4 property spans several sites.
 		var site = /^[a-z0-9]{1,12}$/.test(data.site || '') ? data.site : '';
 		var eventId = prefix + '_' + (site ? site + '_' : '') + data.entry_id;

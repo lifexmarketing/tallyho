@@ -18,7 +18,10 @@
 	var trackers = config.trackers || [];
 	if (!trackers.length) { return; }
 
+	// HighLevel's own domains, plus its embed path on any other domain, since
+	// agencies serve these embeds from white-label domains.
 	var HL_DOMAINS = ['gohighlevel.com', 'leadconnectorhq.com', 'msgsndr.com'];
+	var HL_PATH = /^\/widget\/(form|survey|quiz|booking|bookings|group)\/[A-Za-z0-9_-]+/;
 
 	// Global Privacy Control only; Do Not Track is deliberately not honored.
 	// Read directly rather than through window.isTrackingOptOut, which another
@@ -86,8 +89,9 @@
 	function isHLSrc(src) {
 		if (!src || src === 'about:blank') { return false; }
 		try {
-			var host = new URL(src, window.location.href).hostname;
-			return HL_DOMAINS.some(function (d) {
+			var url = new URL(src, window.location.href);
+			var host = url.hostname;
+			return HL_PATH.test(url.pathname) || HL_DOMAINS.some(function (d) {
 				return host === d || host.slice(-(d.length + 1)) === '.' + d;
 			});
 		} catch (e) { return false; }

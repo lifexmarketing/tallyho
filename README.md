@@ -1,6 +1,6 @@
 # Tallyho Form Tracking
 
-A WordPress plugin that pushes **one deduplicated dataLayer event per genuine Gravity Forms submission**, so GTM can route it to GA4, Google Ads and Meta without confirmation page views or double counting. It also **captures ad click IDs** (GCLID, fbclid) into Gravity Forms hidden fields and HighLevel iframes, replacing the separate Trace IDs plugin.
+A WordPress plugin that pushes **one deduplicated dataLayer event per genuine Gravity Forms submission**, and optionally per embedded HighLevel form submission, so GTM can route it to GA4, Google Ads and Meta without confirmation page views or double counting. It also **captures ad click IDs** (GCLID, fbclid) into Gravity Forms hidden fields and HighLevel iframes, replacing the separate Trace IDs plugin.
 
 - **Spam is excluded server-side.** Gravity Forms still shows a confirmation to entries it marks as spam (Akismet, reCAPTCHA v3 scoring, CleanTalk when it marks spam). This plugin checks the entry status before telling the browser anything, after other plugins' submission handlers have run (priority 99), and re-reads the stored status so spam add-ons that mark entries late are caught too.
 - **Global Privacy Control is honored, always. Do Not Track is not.** GPC is checked on the submission request (server) and again in the browser. Opted-out visitors get no conversion push, no click ID cookies, blank click ID fields and untouched HighLevel iframes. There is no setting to turn this off. DNT is ignored on purpose: US state opt-out laws recognize GPC, not DNT. If a site's privacy policy describes how it responds to DNT (California's CalOPPA requires that disclosure), it should say the site does not respond to DNT and honors GPC.
@@ -11,7 +11,7 @@ A WordPress plugin that pushes **one deduplicated dataLayer event per genuine Gr
 ## Requirements
 
 - WordPress 6.0+, PHP 8.1+
-- Gravity Forms 2.5+ (for the Form Settings section)
+- Gravity Forms 2.5+ (for the Form Settings section; not needed on sites that only track HighLevel forms)
 - GTM installed on the site
 
 ## Install
@@ -45,8 +45,23 @@ Recommended: use **AJAX** with a **Text** confirmation where the client doesn't 
 
 - **GCLID** (on by default) and **fbclid** (off by default): when the landing page URL has the parameter, it's stored in a first-party `tid_<param>` cookie for the set number of days (90 by default).
 - **Gravity Forms:** any hidden field whose **Allow field to be populated dynamically** parameter name matches gets the stored value. The browser fills it; the submission falls back to the cookie if the script didn't run. Fields always render empty in page HTML, so a cached page never hands one visitor's click ID to another.
-- **HighLevel iframes** (off by default): appends stored click IDs to `gohighlevel.com`, `leadconnectorhq.com` and `msgsndr.com` iframe URLs, including lazy-loaded and late-injected ones.
+- **HighLevel iframes** (off by default): appends stored click IDs to HighLevel iframe URLs, on HighLevel's domains or a white-label domain, including lazy-loaded and late-injected ones.
 - **Gravity Forms maintenance:** buttons to add a click ID field to every form missing one, and to convert legacy HandL UTM Grabber fields.
+
+## HighLevel forms
+
+**Settings → Tallyho → HighLevel iframes → Form conversions** (off by default) pushes `tallyho_conversion` when an embedded HighLevel form is submitted. Forms are recognized by the iframe's `/widget/form/<id>` path, so white-label domains work without setup.
+
+**Before turning it on, pause any GTM trigger that already counts these forms**, such as a confirmation page view, or they will count twice.
+
+- **Event names:** list each form's ID (or link) and a GA4 event name, one per line. Give newsletter signups their own name, and keep their trigger off lead conversion tags. Unlisted forms are still tracked, under `tallyho_form_submit`.
+- **Payload:** same fields as below, with `lx_source: 'highlevel'`, HighLevel's form ID as `form_id`, and `delivery` of `iframe` or `redirect`. HighLevel gives the page no submission ID, so Tallyho makes one up. It won't match an entry in HighLevel or deduplicate against events HighLevel sends itself.
+- **Redirects:** the push is held for 1.5 seconds. If the form redirects in that time, the next page pushes it instead. The thank-you page must be on the same host as the form page (`www` and non-`www` count as different) and run Tallyho.
+- **Spam:** Tallyho can't check these entries. It counts whatever HighLevel accepts.
+- **Meta:** MetaTrac doesn't send HighLevel forms, so `meta_handled_by` is empty and GTM's Meta tags fire. If the form has its own Facebook pixel set in HighLevel, use one or the other.
+- **Not covered:** calendars, surveys, and custom HTML forms that post to a HighLevel webhook.
+
+HighLevel doesn't document the browser message this relies on. If HighLevel conversions stop on several sites at once, check whether HighLevel changed it.
 
 ## What gets pushed
 
@@ -78,25 +93,7 @@ No form field values or personal data are pushed.
 
 ## GTM setup
 
-### Site-specific import file (recommended)
-
-**Settings → Tallyho → GTM import file** downloads a container file built from the site's own forms. Generate it on the live site, since form IDs can differ on staging. It contains:
-
-- Everything in the generic template below (shared triggers and variables).
-- **One trigger per tracked form**, such as `CE - tallyho_conversion - #3 Request an Estimate`, matched on the form's ID. Attach these to tags that should fire for specific forms, for example a Google Ads conversion only for the estimate form. Forms with tracking turned off get no trigger.
-- **LKP - form_id to conversion event** filled in for every tracked form: its Conversion name if set, otherwise a name made from its title (`contact_us`), or `form_<id>` if the title has no usable letters.
-
-It creates no tags. The section sits at the top of the settings page and previews each trigger and event name before you download.
-
-**Renaming a form changes nothing in GTM.** A form's title-based event name and its trigger label are saved the first time it's included in a download, and every later download reuses them. A client can rename a form without breaking GA4 reporting or the tags attached to its trigger; the trigger's notes show the form's current title. To change a form's event name on purpose, set its **Conversion name** in Form Settings. That name is also what the push carries, so it always wins.
-
-Import it with **Admin → Import Container**, then **Merge → Overwrite conflicting tags, triggers, and variables**. Item names are stable, so importing a fresh file after forms change updates the same items instead of adding copies. Overwrite replaces these items with the file's versions, including any edits you made to them in GTM, and leaves your other tags, triggers and variables alone.
-
-Then continue from step 3 below.
-
-### Generic import file
-
-1. **Admin → Import Container**, choose `gtm/tallyho-gtm-import.json`, pick a new or existing workspace, and choose **Merge → Rename conflicting tags, triggers, and variables**.
+1. Download `gtm/tallyho-gtm-import.json` from this repo. In GTM, go to **Admin → Import Container**, choose the file, pick a new or existing workspace, and choose **Merge → Rename conflicting tags, triggers, and variables**.
 2. That adds:
    - Trigger **CE - tallyho_conversion**
    - Data Layer Variables for each field above
@@ -107,6 +104,7 @@ Then continue from step 3 below.
    - **GA4 Event**: Event Name `{{CJS - conversion event name}}`. Useful parameters: `form_id`, `form_title`, `event_id`.
    - **Meta Pixel** `Lead`: use the **CE - tallyho_conversion (Meta)** trigger, and pass `{{DLV - event_id}}` as the `eventID` so it deduplicates against CAPI. On MetaTrac sites this tag then stays quiet for form conversions.
    - **Google Ads Conversion**: Transaction ID `{{DLV - event_id}}`.
+   - **Tags for one form only**, such as a Google Ads conversion for the estimate form: add a Custom Event trigger on `tallyho_conversion` where `{{DLV - form_id}}` equals the form's ID.
 4. Remove or pause old confirmation page view triggers for the same forms, or you'll count twice.
 5. Preview, test (below), publish.
 
@@ -121,7 +119,8 @@ Add `?tallyho_debug=1` to any URL once. The browser console then logs every push
 5. **Redirect forms:** confirm the push happens on the thank-you page and the `tallyho_conv` cookie is gone afterwards.
 6. **Click IDs:** open a page with `?gclid=test123`, then a form page. The click ID field should hold `test123`, and so should the entry. With GPC on, the `tid_gclid` cookie should disappear and the field should submit blank.
 7. **MetaTrac sites:** in GTM Preview, the push should show `meta_handled_by: metatrac` and the Meta tag should not fire.
-8. **Cached sites:** run the cache-tracking-check skill on the form page and thank-you page after rollout.
+8. **HighLevel forms:** submit each form once. Expect one push with `lx_source: highlevel`, on the same page, or on the thank-you page if the form redirects.
+9. **Cached sites:** run the cache-tracking-check skill on the form page and thank-you page after rollout.
 
 ## Notes and limits
 

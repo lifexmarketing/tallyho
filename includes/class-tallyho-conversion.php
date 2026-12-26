@@ -68,7 +68,7 @@ final class Tallyho_Conversion {
 	 * When MetaTrac is active with a pixel configured, it owns Meta (Pixel and
 	 * CAPI, with its own per-form choices), so GTM's Meta tags should skip
 	 * Tallyho conversions; the "CE - tallyho_conversion (Meta)" trigger in the
-	 * GTM import does that. GA4 and Google Ads are unaffected.
+	 * GTM template does that. GA4 and Google Ads are unaffected.
 	 */
 	public static function meta_handled_by(): string {
 		$metatrac = class_exists( 'Metatrac_Settings' ) && method_exists( 'Metatrac_Settings', 'has_pixel_id' ) && Metatrac_Settings::has_pixel_id();
