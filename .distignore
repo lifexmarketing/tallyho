@@ -4,6 +4,7 @@
 .distignore
 bin
 dist
+gtm
 tests
 node_modules
 package.json

@@ -109,6 +109,21 @@ test('HighLevel: appends click IDs to src and lazy-load attributes', async () =>
   assert.equal(f[2].getAttribute('src'), 'https://evil.example/?u=leadconnectorhq.com');
 });
 
+test('HighLevel: white-label domains are recognized by the embed path', async () => {
+  const w = page({
+    highlevel: true,
+    cookie: 'tid_gclid=G-7; path=/',
+    body:
+      '<iframe src="https://updates.agency.example/widget/form/Foz1EPMKxYgDRh3Ulcc9"></iframe>' +
+      '<iframe src="https://updates.agency.example/widget/booking/abc123"></iframe>' +
+      '<iframe src="https://other.example/embed/widget/form/abc"></iframe>' +
+      '<iframe src="https://other.example/widget/weather/abc"></iframe>',
+  });
+  await tick();
+  const src = [...w.document.querySelectorAll('iframe')].map((f) => f.getAttribute('src').split('?')[1]);
+  assert.deepEqual(src, ['gclid=G-7', 'gclid=G-7', undefined, undefined]);
+});
+
 test('HighLevel: iframes injected later are tagged once', async () => {
   const w = page({ highlevel: true, cookie: 'tid_gclid=G-5; path=/' });
   await tick();

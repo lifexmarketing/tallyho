@@ -52,6 +52,7 @@ jobs:
           npm install --no-save jsdom@24
           node tests/listener.test.mjs
           node tests/click-ids.test.mjs
+          node tests/highlevel.test.mjs
           php tests/plugin.test.php
 
       - name: Check version numbers match the tag
